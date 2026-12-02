@@ -202,32 +202,49 @@ See Approaches Considered for the full comparison and why STL-only is accepted.
   annotations immediately after:
   ```
   /* [Sizes] */
-  // which screw sizes to include
-  sizes = "M2,M3,M4"; // a comma-joined string, since Customizer has no native multi-select
+  include_M1_6 = "no";  // [yes, no]
+  include_M2   = "yes"; // [yes, no]
+  include_M2_5 = "no";  // [yes, no]
+  include_M3   = "yes"; // [yes, no]
+  include_M4   = "yes"; // [yes, no]
+  include_M5   = "no";  // [yes, no]
   /* [Options] */
   inlay = "yes"; // [yes, no]
   ```
-  (Exact encoding of "which sizes" as a Customizer-friendly widget — comma-
-  string vs. one dropdown per size vs. another scheme — is the builder's call;
-  a comma-joined string is one working option but not mandated.)
+  **Verified directly (not guessed):** a single comma-joined string (the
+  option originally floated here) does not actually work — OpenSCAD has no
+  `split()` or other string-tokenizing builtin (confirmed: calling `split()`
+  produces a "WARNING: Ignoring unknown function" and evaluates to `undef`,
+  not a real result). The six-dropdown encoding above was tested end to end
+  (six `"yes"/"no"` variables → `[for (i=...) if (flags[i]=="yes")
+  SIZE_TABLE[i][0]]` → the correct subset) and is also the only encoding that
+  works on **both** platforms: Thingiverse's Customizer has no checkbox
+  widget (confirmed earlier), so a real boolean (`true`/`false`, which *would*
+  render as a checkbox in the Playground's own UI) would silently fail to
+  produce a usable widget on Thingiverse specifically — a 2-value dropdown
+  works on both.
 - **Font bundling.** `text()`'s `font=` parameter resolves a *name* via
   fontconfig, not a path — but a `.ttf`/`.otf` can be shipped alongside the
   `.scad` and registered without a system install via
-  `use <fonts/DejaVuSans-Bold.ttf>;` inside the script. This is confirmed to
-  work the same way for desktop OpenSCAD and the native CLI (same fontconfig
-  mechanism). **It is not confirmed to work the same way for Thingiverse's
-  server-side renderer** (multi-file Things with a `use`-d font as an attached
-  file is a known/common pattern there, but not independently verified for
-  this project), **and it is a different mechanism entirely for
-  `openscad-wasm`/the embedded Playground**, which does not pick up `use<>`
-  font statements automatically — fonts must be loaded into its virtual
-  filesystem explicitly via its own `addFonts()` API before rendering. The
-  builder must verify font rendering matches (or is an acceptable fallback) in
-  all of: desktop OpenSCAD, the CLI/CI, a real Thingiverse Customizer render,
-  and the embedded Playground — this is the single biggest unverified risk in
-  this design and should be checked early, since a wrong guess here means
-  shipped text looks different (or fails to render) depending on which of the
-  three channels someone uses.
+  `use <fonts/DejaVuSans-Bold.ttf>;` inside the script. Confirmed to work for
+  desktop OpenSCAD and the native CLI (fontconfig mechanism), **and verified
+  directly against the WASM engine itself** (via the `openscad-wasm` npm
+  package, writing the font into its virtual filesystem and referencing it
+  with the exact same `use <path>;` statement): without the font loaded, a
+  named `text()` render fails outright (no silent fallback font); with it
+  loaded via `use<>`, it renders the real glyph outlines correctly. So the
+  earlier worry that WASM needs a separate `addFonts()` call instead of
+  `use<>` turned out to be wrong for the underlying engine — the same
+  `use<>` statement works everywhere tested so far.
+  **Still not independently verified**: the *official* hosted OpenSCAD
+  Playground specifically (its own wrapper around `openscad-wasm` may bundle
+  fonts differently than the raw engine does) and a real Thingiverse
+  Customizer render (multi-file Things with a `use`-d font as an attached
+  file is a known/common pattern there, but not confirmed for this project
+  specifically). The builder should spot-check both directly before
+  shipping — this is no longer the single biggest unverified risk in this
+  design (that's now render-time/performance, below), but it's still worth
+  confirming on the two channels that weren't directly testable here.
 - **No runtime text-metrics dependency.** The Python version's `text_faces()`
   measures a rendered "M" glyph's real bounding box at run time to calibrate
   an exact cap height, then squishes in X only if a label is too wide. The
@@ -245,6 +262,16 @@ See Approaches Considered for the full comparison and why STL-only is accepted.
   with the resulting per-label `fontsize`/X-scale baked in as constants. This
   removes the cross-channel risk entirely, at the cost of needing to re-check
   those constants by hand if the label set, cap heights, or font ever change.
+  The squish mechanism itself (`scale([k,1,1])` applied to an extruded
+  `text()`, squishing X only, leaving the cap height in Y untouched) is
+  verified directly — same technique as the CadQuery project's non-uniform
+  `Matrix` scale, confirmed to behave identically in OpenSCAD.
+  The actual per-label numbers should be generated with a small one-off dev
+  script (not part of the shipped implementation on any of the three
+  channels) reusing the existing CadQuery project's own font-measurement code
+  (`organizer.py`'s `text_faces`/`_cap_height_at`, already built and tested
+  against this exact font file) as the source of ground truth, emitting a
+  static `.scad` lookup table checked into this repo.
 - **No Python, CadQuery, matplotlib, scipy, JS, replicad, or conda dependency
   anywhere in the new repo.** The implementation is OpenSCAD only, across all
   three channels.
