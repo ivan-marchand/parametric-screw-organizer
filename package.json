@@ -1,0 +1,10 @@
+{
+  "name": "parametric-screw-organizer",
+  "private": true,
+  "type": "module",
+  "description": "Dev/test tooling only - the shipped model is plain OpenSCAD, not a Node project.",
+  "devDependencies": {
+    "fflate": "^0.8.3",
+    "openscad-wasm": "^0.0.4"
+  }
+}
