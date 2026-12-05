@@ -1,0 +1,32 @@
+name: Release assets
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch: {} # for manual verification runs
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install OpenSCAD
+        run: sudo apt-get update && sudo apt-get install -y openscad
+      - name: Build standard combos
+        run: |
+          set -euo pipefail
+          mkdir -p build
+          SIZES=(-D 'include_M1_6="yes"' -D 'include_M2="yes"' -D 'include_M2_5="yes"' \
+                 -D 'include_M3="yes"' -D 'include_M4="yes"' -D 'include_M5="yes"')
+          openscad --render -o build/organizer-all-sizes-inlay.stl "${SIZES[@]}" -D 'inlay="yes"' model.scad
+          openscad --render -o build/organizer-all-sizes-raised.stl "${SIZES[@]}" -D 'inlay="no"' model.scad
+          ls -la build/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: standard-combos
+          path: build/*.stl
+      - name: Attach to release
+        if: github.event_name == 'release'
+        run: gh release upload "${{ github.event.release.tag_name }}" build/*.stl
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
