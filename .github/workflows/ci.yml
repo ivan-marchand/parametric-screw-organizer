@@ -1,0 +1,40 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      # The tests render real geometry, so they need a real OpenSCAD. It
+      # is fetched rather than vendored (14MB that only developers need)
+      # and pinned by checksum - see tools/fetch_test_engine.mjs, which
+      # also explains why it is this build rather than the `openscad-wasm`
+      # npm package, and why that matters: the suite ran for hours on the
+      # old engine, which is close enough to this job's 6-hour ceiling to
+      # have been a problem on its own.
+      - name: Cache the OpenSCAD test engine
+        uses: actions/cache@v4
+        with:
+          path: .engine
+          # Keyed on the fetch script, so bumping the pinned version there
+          # invalidates the cache instead of silently going on testing
+          # against the old engine.
+          key: openscad-engine-${{ hashFiles('tools/fetch_test_engine.mjs') }}
+
+      - name: Fetch the OpenSCAD test engine
+        run: node tools/fetch_test_engine.mjs
+
+      # No `npm ci`: this project has no npm dependencies left. The
+      # browser build of the engine and fflate are vendored in vendor/,
+      # and the test engine is fetched above.
+      - name: Run all test suites
+        run: ./tests/run-all.sh

@@ -1,0 +1,149 @@
+name: Release assets
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch: {} # for manual verification runs
+
+env:
+  # Pinned deliberately, and to a GitHub release asset rather than a
+  # files.openscad.org snapshot: that snapshot directory is a rotating
+  # window (~5 weeks), so a pinned snapshot URL eventually 404s and the
+  # workflow breaks for reasons unrelated to this repo. Release assets are
+  # permanent and publish a checksum.
+  #
+  # Why not `apt-get install openscad`: Ubuntu ships 2021.01, which
+  # predates the Manifold backend. Every render would be full CGAL -
+  # minutes per part instead of seconds, 24 parts per release - and it
+  # would be a different engine version than the test suite validates
+  # against. 2026.11-RC0 is a release candidate, which is the newest
+  # OpenSCAD that has Manifold; bump it deliberately, not automatically.
+  OPENSCAD_VERSION: openscad-2026.11-RC0
+  OPENSCAD_APPIMAGE: OpenSCAD-2026.11-RC0-x86_64.AppImage
+  OPENSCAD_SHA256: 78c2050aedcf52cca0186151cdcda1118a771491e3bec934b3172d0b03a9de96
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install OpenSCAD (pinned, Manifold-capable)
+        run: |
+          set -euo pipefail
+          url="https://github.com/openscad/openscad/releases/download/${OPENSCAD_VERSION}/${OPENSCAD_APPIMAGE}"
+          curl -sSL --retry 3 -o openscad.AppImage "$url"
+          echo "${OPENSCAD_SHA256}  openscad.AppImage" | sha256sum -c -
+          # Extracted rather than executed directly: GitHub runners have no
+          # libfuse2, so an AppImage cannot mount itself.
+          chmod +x openscad.AppImage
+          ./openscad.AppImage --appimage-extract > /dev/null
+          echo "OPENSCAD=$GITHUB_WORKSPACE/squashfs-root/AppRun" >> "$GITHUB_ENV"
+
+      - name: Verify the Manifold backend is really available
+        run: |
+          set -euo pipefail
+          "$OPENSCAD" --version
+          # Fail loudly rather than silently falling back to CGAL: the
+          # difference is seconds vs minutes per part, so a silent fallback
+          # looks like a hung job rather than a misconfiguration.
+          if ! "$OPENSCAD" --help 2>&1 | grep -q -- '--backend'; then
+            echo "::error::this OpenSCAD build has no --backend flag; Manifold is unavailable" >&2
+            exit 1
+          fi
+          echo 'cube(1);' > /tmp/smoke.scad
+          "$OPENSCAD" --backend=manifold --render -o /tmp/smoke.stl /tmp/smoke.scad
+          test -s /tmp/smoke.stl
+
+      # Mix-and-match parts rather than one build per size combination.
+      # A drawer's footprint depends only on the lengths + washers/nuts
+      # selection (shared by every size), and a cabinet's height only on
+      # how many drawers it holds - so six drawers plus a cabinet per bay
+      # count covers all 63 non-empty size combinations. See tools/part.scad.
+      - name: Render parts
+        run: |
+          set -euo pipefail
+          mkdir -p build/drawers/raised build/drawers/inlay build/letters build/cabinets
+          render() { echo "  -> $1"; "$OPENSCAD" --backend=manifold --render -o "$@"; }
+
+          for size in M1.6 M2 M2.5 M3 M4 M5; do
+            slug="${size/./_}"
+            render "build/drawers/raised/drawer-${slug}-raised.stl" \
+              -D "PART=\"drawer\"" -D "SIZE=\"${size}\"" -D "INLAY=\"no\"" tools/part.scad
+            render "build/drawers/inlay/drawer-${slug}-inlay.stl" \
+              -D "PART=\"drawer\"" -D "SIZE=\"${size}\"" -D "INLAY=\"yes\"" tools/part.scad
+            render "build/letters/letter-${slug}.stl" \
+              -D "PART=\"letter\"" -D "SIZE=\"${size}\"" tools/part.scad
+          done
+
+          for bays in 1 2 3 4 5 6; do
+            render "build/cabinets/cabinet-${bays}-bay.stl" \
+              -D "PART=\"cabinet\"" -D "BAYS=${bays}" tools/part.scad
+          done
+
+          cp dist/model-bundled.scad build/
+
+      # Every part rendering is not the same as the parts fitting each
+      # other - the notch is cut in lib/drawer.scad and the rail added in
+      # lib/cabinet.scad, and nothing in either compares them.
+      - name: Check a drawer actually fits its cabinet
+        run: |
+          set -euo pipefail
+          set +e
+          "$OPENSCAD" --backend=manifold --render -o build/fit-check.stl tools/fit_check.scad > fit.log 2>&1
+          rc=$?
+          set -e
+          cat fit.log
+          if [ ! -f build/fit-check.stl ]; then
+            # OpenSCAD writes no file both when the intersection is empty
+            # (the ideal result) and when it fails outright. Treating the
+            # absent file as success would turn any broken render into a
+            # silent all-clear on the one check standing between a
+            # geometry bug and a published release - so its own log is
+            # what separates the two.
+            if grep -qiE "no top level geometry|object is empty" fit.log; then
+              : > build/fit-check.stl
+            else
+              echo "::error::fit check did not render (exit ${rc}) - see log above" >&2
+              exit 1
+            fi
+          fi
+          node tools/check_fit_stl.mjs build/fit-check.stl
+          rm -f build/fit-check.stl fit.log
+
+      - name: Guard against empty or truncated STLs
+        run: |
+          set -euo pipefail
+          # A failed render can still leave a file behind, and 24 parts is
+          # too many to eyeball. An empty STL in a published release is
+          # worse than a failed build.
+          found=$(find build -name '*.stl' | wc -l)
+          test "$found" -eq 24 || { echo "::error::expected 24 STLs, found $found" >&2; exit 1; }
+          while IFS= read -r f; do
+            if ! grep -q "vertex" "$f"; then
+              echo "::error::$f contains no geometry" >&2
+              exit 1
+            fi
+          done < <(find build -name '*.stl')
+          ls -lhR build
+
+      - name: Package
+        run: |
+          set -euo pipefail
+          (cd build && zip -r ../screw-organizer-parts.zip .)
+          ls -lh screw-organizer-parts.zip
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: screw-organizer-parts
+          path: screw-organizer-parts.zip
+
+      - name: Attach to release
+        if: github.event_name == 'release'
+        run: gh release upload --clobber "${{ github.event.release.tag_name }}" screw-organizer-parts.zip
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
