@@ -5,23 +5,6 @@ on:
     types: [published]
   workflow_dispatch: {} # for manual verification runs
 
-env:
-  # Pinned deliberately, and to a GitHub release asset rather than a
-  # files.openscad.org snapshot: that snapshot directory is a rotating
-  # window (~5 weeks), so a pinned snapshot URL eventually 404s and the
-  # workflow breaks for reasons unrelated to this repo. Release assets are
-  # permanent and publish a checksum.
-  #
-  # Why not `apt-get install openscad`: Ubuntu ships 2021.01, which
-  # predates the Manifold backend. Every render would be full CGAL -
-  # minutes per part instead of seconds, 24 parts per release - and it
-  # would be a different engine version than the test suite validates
-  # against. 2026.11-RC0 is a release candidate, which is the newest
-  # OpenSCAD that has Manifold; bump it deliberately, not automatically.
-  OPENSCAD_VERSION: openscad-2026.11-RC0
-  OPENSCAD_APPIMAGE: OpenSCAD-2026.11-RC0-x86_64.AppImage
-  OPENSCAD_SHA256: 78c2050aedcf52cca0186151cdcda1118a771491e3bec934b3172d0b03a9de96
-
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -32,32 +15,25 @@ jobs:
         with:
           node-version: 22
 
-      - name: Install OpenSCAD (pinned, Manifold-capable)
-        run: |
-          set -euo pipefail
-          url="https://github.com/openscad/openscad/releases/download/${OPENSCAD_VERSION}/${OPENSCAD_APPIMAGE}"
-          curl -sSL --retry 3 -o openscad.AppImage "$url"
-          echo "${OPENSCAD_SHA256}  openscad.AppImage" | sha256sum -c -
-          # Extracted rather than executed directly: GitHub runners have no
-          # libfuse2, so an AppImage cannot mount itself.
-          chmod +x openscad.AppImage
-          ./openscad.AppImage --appimage-extract > /dev/null
-          echo "OPENSCAD=$GITHUB_WORKSPACE/squashfs-root/AppRun" >> "$GITHUB_ENV"
+      # The same pinned engine the test suite uses, rendering through the
+      # same tools/render_scad.mjs - so a green CI run and a published STL
+      # come out of one code path, not two that merely resemble each other.
+      #
+      # This replaced a native OpenSCAD AppImage, which failed on the
+      # runner with `libEGL.so.1: cannot open shared object file`: OpenSCAD
+      # is a Qt application and links EGL even to render headless, and
+      # GitHub's images do not ship it. That was fixable with apt, but the
+      # wasm build needs no system libraries at all, is already pinned and
+      # verified by checksum for the tests, and renders a drawer in ~0.6s -
+      # fast enough that the native build bought nothing.
+      - name: Cache the OpenSCAD engine
+        uses: actions/cache@v4
+        with:
+          path: .engine
+          key: openscad-engine-${{ hashFiles('tools/fetch_test_engine.mjs') }}
 
-      - name: Verify the Manifold backend is really available
-        run: |
-          set -euo pipefail
-          "$OPENSCAD" --version
-          # Fail loudly rather than silently falling back to CGAL: the
-          # difference is seconds vs minutes per part, so a silent fallback
-          # looks like a hung job rather than a misconfiguration.
-          if ! "$OPENSCAD" --help 2>&1 | grep -q -- '--backend'; then
-            echo "::error::this OpenSCAD build has no --backend flag; Manifold is unavailable" >&2
-            exit 1
-          fi
-          echo 'cube(1);' > /tmp/smoke.scad
-          "$OPENSCAD" --backend=manifold --render -o /tmp/smoke.stl /tmp/smoke.scad
-          test -s /tmp/smoke.stl
+      - name: Fetch the OpenSCAD engine
+        run: node tools/fetch_test_engine.mjs
 
       # Mix-and-match parts rather than one build per size combination.
       # A drawer's footprint depends only on the lengths + washers/nuts
@@ -68,21 +44,25 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p build/drawers/raised build/drawers/inlay build/letters build/cabinets
-          render() { echo "  -> $1"; "$OPENSCAD" --backend=manifold --render -o "$@"; }
+          render() {
+            out="$1"; shift
+            echo "  -> $out"
+            node tools/render_scad.mjs .engine/openscad.js tools/part.scad "$out" \
+              --backend=manifold --render "$@"
+          }
 
           for size in M1.6 M2 M2.5 M3 M4 M5; do
             slug="${size/./_}"
             render "build/drawers/raised/drawer-${slug}-raised.stl" \
-              -D "PART=\"drawer\"" -D "SIZE=\"${size}\"" -D "INLAY=\"no\"" tools/part.scad
+              -D "PART=\"drawer\"" -D "SIZE=\"${size}\"" -D "INLAY=\"no\""
             render "build/drawers/inlay/drawer-${slug}-inlay.stl" \
-              -D "PART=\"drawer\"" -D "SIZE=\"${size}\"" -D "INLAY=\"yes\"" tools/part.scad
+              -D "PART=\"drawer\"" -D "SIZE=\"${size}\"" -D "INLAY=\"yes\""
             render "build/letters/letter-${slug}.stl" \
-              -D "PART=\"letter\"" -D "SIZE=\"${size}\"" tools/part.scad
+              -D "PART=\"letter\"" -D "SIZE=\"${size}\""
           done
 
           for bays in 1 2 3 4 5 6; do
-            render "build/cabinets/cabinet-${bays}-bay.stl" \
-              -D "PART=\"cabinet\"" -D "BAYS=${bays}" tools/part.scad
+            render "build/cabinets/cabinet-${bays}-bay.stl" -D "PART=\"cabinet\"" -D "BAYS=${bays}"
           done
 
           cp dist/model-bundled.scad build/
@@ -94,17 +74,18 @@ jobs:
         run: |
           set -euo pipefail
           set +e
-          "$OPENSCAD" --backend=manifold --render -o build/fit-check.stl tools/fit_check.scad > fit.log 2>&1
+          node tools/render_scad.mjs .engine/openscad.js tools/fit_check.scad build/fit-check.stl \
+            --backend=manifold --render > fit.log 2>&1
           rc=$?
           set -e
           cat fit.log
           if [ ! -f build/fit-check.stl ]; then
-            # OpenSCAD writes no file both when the intersection is empty
-            # (the ideal result) and when it fails outright. Treating the
-            # absent file as success would turn any broken render into a
-            # silent all-clear on the one check standing between a
-            # geometry bug and a published release - so its own log is
-            # what separates the two.
+            # No file is written both when the intersection is empty (the
+            # ideal result) and when the render fails outright. Treating
+            # the absent file as success would turn any broken render into
+            # a silent all-clear on the one check standing between a
+            # geometry bug and a published release - so the log is what
+            # separates the two.
             if grep -qiE "no top level geometry|object is empty" fit.log; then
               : > build/fit-check.stl
             else
