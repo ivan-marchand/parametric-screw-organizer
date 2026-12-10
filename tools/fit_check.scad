@@ -24,6 +24,11 @@ include <../lib/gauge.scad>
 include <../lib/drawer.scad>
 include <../lib/cabinet.scad>
 
+// Registered here rather than relied on from the environment: this
+// engine has no system fontconfig to fall back on, and the labels are
+// geometry, not decoration - a missing font is a silently wrong part.
+use <../fonts/LiberationSans-Bold.ttf>
+
 SIZE = "M3";
 
 LENGTHS = ALL_LENGTHS;

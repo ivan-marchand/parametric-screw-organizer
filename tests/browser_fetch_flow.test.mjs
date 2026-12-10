@@ -80,7 +80,7 @@ try {
   const stlPath = path.join(dir, "out.stl");
   await new Promise((resolve, reject) => {
     execFile(process.execPath,
-      [path.join(REPO_ROOT, "tests", "render_once.mjs"), ENGINE_PATH, scadPath, stlPath,
+      [path.join(REPO_ROOT, "tools", "render_scad.mjs"), ENGINE_PATH, scadPath, stlPath,
        "--backend=manifold", "--render"],
       { maxBuffer: 64 * 1024 * 1024 },
       (err, stdout, stderr) => (err ? reject(new Error(`${stdout}\n${stderr}`)) : resolve()));

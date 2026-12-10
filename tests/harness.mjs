@@ -19,7 +19,7 @@ const TESTS_DIR = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.join(TESTS_DIR, "..");
 const FONT_PATH = path.join(REPO_ROOT, "fonts", "LiberationSans-Bold.ttf");
 const LIB_DIR = path.join(REPO_ROOT, "lib");
-const RUNNER = path.join(TESTS_DIR, "render_once.mjs");
+const RUNNER = path.join(REPO_ROOT, "tools", "render_scad.mjs");
 
 if (!engineIsPresent()) {
   throw new Error(

@@ -1,4 +1,7 @@
-// Renders one .scad file to one .stl, as a child process.
+// Renders one .scad file to one .stl, as a child process, using the
+// pinned engine from tools/fetch_test_engine.mjs. Used by the test
+// harness and by .github/workflows/release.yml, so both produce their
+// geometry through exactly the same code path.
 //
 // A separate process per render, rather than one engine reused across a
 // whole test file, for two reasons. The engine calls process.exit() when
@@ -12,13 +15,13 @@
 // assert() failure or an empty top-level object surfaces as a non-zero
 // exit rather than being swallowed.
 //
-// Usage: node tests/render_once.mjs <engine.js> <in.scad> <out.stl> [flags...]
+// Usage: node tools/render_scad.mjs <engine.js> <in.scad> <out.stl> [flags...]
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 
 const [enginePath, scadPath, outPath, ...flags] = process.argv.slice(2);
 if (!enginePath || !scadPath || !outPath) {
-  console.error("usage: node tests/render_once.mjs <engine.js> <in.scad> <out.stl> [flags...]");
+  console.error("usage: node tools/render_scad.mjs <engine.js> <in.scad> <out.stl> [flags...]");
   process.exit(2);
 }
 
