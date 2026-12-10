@@ -8,6 +8,14 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+    # GITHUB_TOKEN is read-only by default, so the upload step below came
+    # back `HTTP 403: Resource not accessible by integration` - nothing to
+    # do with repository visibility, which is what it looks like at first.
+    # Granted here rather than by flipping the repository-wide default to
+    # read/write, so the permission is scoped to this one workflow and
+    # visible in the diff that needed it.
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
 
