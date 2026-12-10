@@ -1,0 +1,6 @@
+{
+  "name": "parametric-screw-organizer",
+  "private": true,
+  "type": "module",
+  "description": "Dev/test tooling only - the shipped model is plain OpenSCAD, not a Node project."
+}

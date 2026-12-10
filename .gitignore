@@ -1,0 +1,5 @@
+node_modules/
+.DS_Store
+
+# Fetched by tools/fetch_test_engine.mjs (pinned OpenSCAD engine for tests)
+.engine/
