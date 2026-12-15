@@ -126,13 +126,38 @@ jobs:
           (cd build && zip -r ../screw-organizer-parts.zip .)
           ls -lh screw-organizer-parts.zip
 
+      # Everything a model-sharing listing needs in one place: the parts,
+      # the single-file .scad for customizers, the photos, the listing text
+      # and the license. publish/README.md says what goes where.
+      - name: Package the publishing kit
+        run: |
+          set -euo pipefail
+          kit=publish-kit/screw-organizer
+          mkdir -p "$kit/stl" "$kit/images"
+          cp -r build/drawers build/letters build/cabinets "$kit/stl/"
+          cp dist/model-bundled.scad "$kit/screw-organizer.scad"
+          cp docs/images/* "$kit/images/"
+          cp publish/README.md publish/description.md "$kit/"
+          cp LICENSE-DESIGN "$kit/LICENSE.txt"
+          test "$(find "$kit/stl" -name '*.stl' | wc -l)" -eq 24 \
+            || { echo "::error::publishing kit is missing STLs" >&2; exit 1; }
+          (cd publish-kit && zip -r ../screw-organizer-publish.zip screw-organizer)
+          unzip -l screw-organizer-publish.zip
+
       - uses: actions/upload-artifact@v4
         with:
           name: screw-organizer-parts
           path: screw-organizer-parts.zip
 
+      - uses: actions/upload-artifact@v4
+        with:
+          name: screw-organizer-publish
+          path: screw-organizer-publish.zip
+
       - name: Attach to release
         if: github.event_name == 'release'
-        run: gh release upload --clobber "${{ github.event.release.tag_name }}" screw-organizer-parts.zip
+        run: |
+          gh release upload --clobber "${{ github.event.release.tag_name }}" \
+            screw-organizer-parts.zip screw-organizer-publish.zip
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

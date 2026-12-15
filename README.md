@@ -76,6 +76,8 @@ shapes rather than the source text.
   (see `vendor/README.md`)
 - `tools/` — generators (text metrics table, preview image, and
   `bundle.mjs` for the single-file build to publish)
+- `publish/` — listing text and upload checklist, packed with the parts,
+  images and license into each release's `screw-organizer-publish.zip`
 - `dist/model-bundled.scad` — generated single-file build; `tests/bundle.test.mjs`
   fails if it drifts from `model.scad` + `lib/`
 
