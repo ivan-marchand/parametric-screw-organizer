@@ -75,9 +75,7 @@ shapes rather than the source text.
 - `vendor/` — vendored browser builds, so the page needs no CDN at runtime
   (see `vendor/README.md`)
 - `tools/` — generators (text metrics table, preview image, and
-  `bundle.mjs` for the single-file build to publish)
-- `publish/` — listing text and upload checklist, packed with the parts,
-  images and license into each release's `screw-organizer-publish.zip`
+  `bundle.mjs` for the single-file build)
 - `dist/model-bundled.scad` — generated single-file build; `tests/bundle.test.mjs`
   fails if it drifts from `model.scad` + `lib/`
 
@@ -92,9 +90,7 @@ Three licenses, because three different kinds of thing live here:
 | `fonts/LiberationSans-Bold.ttf` | SIL OFL 1.1 | [`fonts/LICENSE.txt`](fonts/LICENSE.txt) |
 
 In practice: print it, sell prints of it, remix it, fold the code into
-something else — just credit the original. If you publish it on a
-model-sharing site, pick CC BY there too, so the two don't contradict
-each other.
+something else — just credit the original.
 
 The font's license covers only the font file itself. Generated STLs carry
 no font data — the glyphs become mesh geometry — so models you make with

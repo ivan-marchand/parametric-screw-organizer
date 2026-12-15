@@ -1,8 +1,9 @@
 # Publishing kit
 
-Everything needed to list the screw organizer on Thingiverse, MakerWorld
-and Printables, built by `.github/workflows/release.yml` and attached to
-each GitHub release as `screw-organizer-publish.zip`.
+Everything needed for the project's own listings on Thingiverse,
+MakerWorld and Printables. `.github/workflows/release.yml` builds it as the
+`screw-organizer-publish` artifact of each release run (Actions tab, open
+the run, Artifacts). It is deliberately not attached to the release itself.
 
 | File | What it's for |
 | --- | --- |

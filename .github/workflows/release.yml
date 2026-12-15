@@ -126,9 +126,11 @@ jobs:
           (cd build && zip -r ../screw-organizer-parts.zip .)
           ls -lh screw-organizer-parts.zip
 
-      # Everything a model-sharing listing needs in one place: the parts,
-      # the single-file .scad for customizers, the photos, the listing text
-      # and the license. publish/README.md says what goes where.
+      # Everything the project's own model-sharing listings need in one
+      # place: the parts, the single-file .scad for customizers, the photos,
+      # the listing text and the license. publish/README.md says what goes
+      # where. Kept as a workflow artifact only, not attached to the
+      # release, so the release page doesn't hand out a ready-made listing.
       - name: Package the publishing kit
         run: |
           set -euo pipefail
@@ -156,8 +158,6 @@ jobs:
 
       - name: Attach to release
         if: github.event_name == 'release'
-        run: |
-          gh release upload --clobber "${{ github.event.release.tag_name }}" \
-            screw-organizer-parts.zip screw-organizer-publish.zip
+        run: gh release upload --clobber "${{ github.event.release.tag_name }}" screw-organizer-parts.zip
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
