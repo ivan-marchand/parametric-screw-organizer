@@ -4,18 +4,16 @@ A 3D-printable screw/fastener organizer — a set of labelled drawers and the
 cabinet they slide into — that anyone can customize to their own set of screw
 sizes, no software engineering knowledge required.
 
+![A printed organizer: green cabinet, red M4/M3 and orange M2.5/M2 drawers, with the filled M3 drawer taken out in front](docs/images/hero.jpg)
+
 Everything is generated from one OpenSCAD source (`model.scad` plus
-`lib/*.scad`), which works three ways:
+`lib/*.scad`), which works two ways:
 
 - **In your browser**, on this repo's own GitHub Pages site. Pick your
   options, hit Generate, and download a `.zip` with one STL per part. The
   whole thing runs locally in your browser — nothing is uploaded anywhere.
-- **Published to a model-sharing site**, as the single file
-  [`dist/model-bundled.scad`](dist/model-bundled.scad). Customizer-style
-  tools generally won't resolve `include <lib/...>` against other
-  uploaded files, so that bundle has `lib/` inlined and is the one to
-  publish. It's generated — edit `model.scad` / `lib/` and re-run
-  `node tools/bundle.mjs`.
+
+  <img src="docs/images/generator.png" alt="The browser generator: length checkboxes, washers/nuts and inlay options, and the live drawer layout preview" width="500">
 - **Locally**, with the [OpenSCAD](https://openscad.org/) CLI:
   ```sh
   openscad --render -o organizer.stl -D 'include_M3="yes"' -D 'inlay="yes"' model.scad
@@ -33,8 +31,17 @@ The drawer resizes itself to whatever you pick: compartments are packed into
 a rows × columns grid sized to fit exactly, so deselecting lengths makes the
 drawer physically smaller rather than leaving empty slots.
 
+![Four generated versions: M2+M3 with 6-12mm and nuts; M3-M5 with 10-25mm and washers; M2-M4 with every length; all six sizes](docs/images/versions.jpg)
+
 Washers and nuts always get their own double-width compartments, and every
 drawer carries a depth gauge on the front to measure screws against.
+
+| | |
+| --- | --- |
+| ![Overhead view of the four drawer fronts with black inlay size labels](docs/images/labels.jpg) | ![A filled M3 drawer: one compartment per length, plus washers and nuts](docs/images/filled-drawer.jpg) |
+| Glue-in inlay labels (here black, in red and orange drawers) | One compartment per length, plus washers and nuts |
+| ![Close-up of the depth gauge on a drawer pull with a screw laid against it](docs/images/depth-gauge.jpg) | ![The organizer with mixed store-bought screw kits next to it](docs/images/before-after.jpg) |
+| The depth gauge on every pull | Sized to the screws you actually own |
 
 ## How it goes together
 
@@ -44,6 +51,10 @@ wall — it's just a frame, which keeps print time and material down. Pushing a
 drawer in brings the solid block at the front of its notch against the rail
 tip, seating it flush; the notch stays open at the back, so a drawer can be
 pulled right out when you want to empty it.
+
+![Animation: each drawer slides into the cabinet and its inlay letter drops into place](docs/images/assembly.gif)
+
+![Rear view: the cabinet has no back wall, so the drawers are visible from behind](docs/images/open-back.jpg)
 
 ## Development
 
@@ -64,7 +75,7 @@ shapes rather than the source text.
 - `vendor/` — vendored browser builds, so the page needs no CDN at runtime
   (see `vendor/README.md`)
 - `tools/` — generators (text metrics table, preview image, and
-  `bundle.mjs` for the single-file build to publish)
+  `bundle.mjs` for the single-file build)
 - `dist/model-bundled.scad` — generated single-file build; `tests/bundle.test.mjs`
   fails if it drifts from `model.scad` + `lib/`
 
@@ -79,9 +90,7 @@ Three licenses, because three different kinds of thing live here:
 | `fonts/LiberationSans-Bold.ttf` | SIL OFL 1.1 | [`fonts/LICENSE.txt`](fonts/LICENSE.txt) |
 
 In practice: print it, sell prints of it, remix it, fold the code into
-something else — just credit the original. If you publish it on a
-model-sharing site, pick CC BY there too, so the two don't contradict
-each other.
+something else — just credit the original.
 
 The font's license covers only the font file itself. Generated STLs carry
 no font data — the glyphs become mesh geometry — so models you make with
