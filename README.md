@@ -79,6 +79,13 @@ shapes rather than the source text.
 - `dist/model-bundled.scad` — generated single-file build; `tests/bundle.test.mjs`
   fails if it drifts from `model.scad` + `lib/`
 
+## Support the project
+
+The Parametric Screw Organizer is free and open source. If you enjoy it, you can
+[buy me a spool of filament on Ko-fi](https://ko-fi.com/ivanbuildsthings) or
+[sponsor me on GitHub](https://github.com/sponsors/ivan-marchand?frequency=one-time).
+Sharing a photo of your build helps too!
+
 ## Licensing
 
 Three licenses, because three different kinds of thing live here:
